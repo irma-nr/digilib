@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Download</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--fg:#17191c;--mute:#666d78;--line:#e2e5ea;--acc:#2457d6}
+  @media (prefers-color-scheme:dark){:root{--bg:#111316;--card:#1a1d22;--fg:#eceef1;--mute:#9aa1ac;--line:#2b3038;--acc:#4f7ff0}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+  main{max-width:680px;margin:0 auto;padding:32px 16px}
+  h1{margin:0 0 16px;font-size:1.6rem}
+  input{width:100%;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:inherit}
+  ul{list-style:none;padding:0}
+  li{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:8px}
+  .name{font-weight:600;overflow-wrap:anywhere}
+  .meta,#status{color:var(--mute);font-size:.85rem}
+  a.btn{background:var(--acc);color:#fff;text-decoration:none;padding:8px 14px;border-radius:8px;white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+  <h1>File Download</h1>
+  <input id="q" type="search" placeholder="Cari file..." aria-label="Cari file">
+  <p id="status">Memuat...</p>
+  <ul id="list"></ul>
+</main>
+<script>
+// Otomatis terbaca kalau di-hosting di GitHub Pages (username.github.io/repo).
+// Kalau pakai domain sendiri, isi manual dua baris ini.
+let OWNER = "";
+let REPO  = "";
+
+if (location.hostname.endsWith(".github.io")) {
+  OWNER = OWNER || location.hostname.split(".")[0];
+  REPO  = REPO  || location.pathname.split("/")[1] || location.hostname;
+}
+
+const $ = id => document.getElementById(id);
+let files = [];
+
+function size(b){
+  const u = ["B","KB","MB","GB"]; let i = 0;
+  while (b >= 1024 && i < 3) { b /= 1024; i++; }
+  return b.toFixed(i ? 1 : 0) + " " + u[i];
+}
+
+function render(){
+  const q = $("q").value.toLowerCase();
+  const shown = files.filter(f => f.name.toLowerCase().includes(q));
+  $("list").replaceChildren(...shown.map(f => {
+    const li = document.createElement("li");
+    const info = document.createElement("div");
+    const name = document.createElement("div");
+    const meta = document.createElement("div");
+    const a = document.createElement("a");
+    name.className = "name"; name.textContent = f.name;
+    meta.className = "meta";
+    meta.textContent = size(f.size) + " · " + new Date(f.created_at).toLocaleDateString("id-ID") + " · " + f.download_count + "x diunduh";
+    a.className = "btn"; a.textContent = "Download"; a.href = f.browser_download_url;
+    info.append(name, meta); li.append(info, a);
+    return li;
+  }));
+  $("status").textContent = shown.length ? shown.length + " file" : "Belum ada file.";
+}
+
+async function load(){
+  if (!OWNER || !REPO) { $("status").textContent = "Isi OWNER dan REPO di index.html dulu."; return; }
+  try {
+    for (let page = 1; ; page++) {
+      const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases?per_page=100&page=${page}`);
+      if (!r.ok) throw new Error(r.status);
+      const data = await r.json();
+      data.forEach(rel => files.push(...rel.assets));
+      if (data.length < 100) break;
+    }
+    files.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    render();
+  } catch (e) {
+    $("status").textContent = "Gagal memuat daftar file (" + e.message + "). Coba lagi nanti.";
+  }
+}
+
+$("q").addEventListener("input", render);
+load();
+</script>
+</body>
+</html>
