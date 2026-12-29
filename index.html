@@ -33,7 +33,19 @@
   .info{flex:1 1 220px;min-width:0}
   .name{font-weight:600;overflow-wrap:anywhere}
   .meta{color:var(--mute);font-size:.85rem}
-  .btn{background:linear-gradient(90deg,var(--pink),var(--lilac))}
+  .btn{background:linear-gradient(90deg,var(--pink),var(--lilac));padding:7px 14px;font-size:.85rem}
+  .actions{display:flex;flex-wrap:wrap;gap:8px}
+  .view{background:var(--mint)}
+  .share{background:var(--blue)}
+  dialog{width:min(900px,95vw);height:90vh;padding:0;border:3px solid #fff;border-radius:20px;overflow:hidden;color:var(--ink)}
+  dialog[open]{display:flex;flex-direction:column}
+  dialog::backdrop{background:#3a2a5ccc}
+  .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:linear-gradient(90deg,#ffc4ee,#bdefff)}
+  .bar strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hint{margin:0;padding:6px 14px;font-size:.8rem;color:var(--mute);text-align:center}
+  #body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#f4efff}
+  #body iframe{width:100%;height:100%;border:0}
+  #body img,#body video{max-width:100%;max-height:100%}
 </style>
 </head>
 <body>
@@ -48,6 +60,11 @@
   <p id="status">Memuat...</p>
   <ul id="list"></ul>
 </main>
+<dialog id="viewer" aria-labelledby="vname">
+  <div class="bar"><strong id="vname"></strong><button id="reload">Muat ulang</button><button id="close">Tutup</button></div>
+  <div id="body"></div>
+  <p class="hint">Preview kosong? Klik Muat ulang, atau download filenya.</p>
+</dialog>
 <script>
 // tag = nama tag release di GitHub
 const MENU = [
@@ -94,6 +111,49 @@ function pretty(n){
 // untuk search: titik, spasi, _ dan - dianggap sama
 const norm = t => t.toLowerCase().replace(/[._\-\s]+/g, " ").trim();
 
+// jenis preview berdasarkan ekstensi; yang lain (exe, apk, zip, dll.) tanpa tombol View
+function kind(n){
+  const x = n.split(".").pop().toLowerCase();
+  if (["jpg","jpeg","png","gif","webp","bmp"].includes(x)) return "img";
+  if (["mp4","webm","mov","m4v"].includes(x)) return "video";
+  if (["mp3","wav","ogg","m4a"].includes(x)) return "audio";
+  if (["pdf","txt"].includes(x)) return "google";
+  if (["doc","docx","xls","xlsx","ppt","pptx"].includes(x)) return "office";
+  return null;
+}
+
+let current;
+function preview(f){
+  current = f;
+  const k = kind(f.name), url = f.browser_download_url;
+  let e;
+  if (k === "google" || k === "office") {
+    e = el("iframe");
+    e.title = pretty(f.name);
+    e.src = k === "google"
+      ? "https://docs.google.com/gview?embedded=true&url=" + encodeURIComponent(url)
+      : "https://view.officeapps.live.com/op/embed.aspx?src=" + encodeURIComponent(url);
+  } else {
+    e = el(k);
+    e.src = url;
+    if (k === "img") e.alt = pretty(f.name); else e.controls = true;
+  }
+  $("vname").textContent = pretty(f.name);
+  $("body").replaceChildren(e);
+  if (!$("viewer").open) $("viewer").showModal();
+}
+
+async function share(f, btn){
+  const data = {title: pretty(f.name), url: f.browser_download_url};
+  if (navigator.share) {
+    try { await navigator.share(data); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  try { await navigator.clipboard.writeText(data.url); btn.textContent = "Link tersalin ✓"; }
+  catch { prompt("Salin link ini:", data.url); }
+  setTimeout(() => btn.textContent = "Share", 1500);
+}
+
 function buttons(box, items, active, pick){
   box.replaceChildren(...items.map(item => {
     const b = el("button", "", item.name);
@@ -120,7 +180,16 @@ function render(){
     );
     const a = el("a", "btn", "Download");
     a.href = f.browser_download_url;
-    li.append(info, a);
+    const actions = el("div", "actions");
+    if (kind(f.name)) {
+      const v = el("button", "btn view", "View");
+      v.onclick = () => preview(f);
+      actions.append(v);
+    }
+    const sh = el("button", "btn share", "Share");
+    sh.onclick = () => share(f, sh);
+    actions.append(a, sh);
+    li.append(info, actions);
     return li;
   }));
   $("status").textContent = shown.length ? shown.length + " file" : q ? "File nggak ketemu." : tag === null ? "Belum ada file." : "Belum ada file di menu ini.";
@@ -145,6 +214,9 @@ async function load(){
 }
 
 $("q").addEventListener("input", render);
+$("close").onclick = () => $("viewer").close();
+$("reload").onclick = () => preview(current);
+$("viewer").addEventListener("close", () => $("body").replaceChildren());
 render();
 load();
 </script>
